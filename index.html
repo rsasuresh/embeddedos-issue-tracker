@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EmbeddedOS issue tracker</title>
+<style>
+  :root {
+    --bg: #f6f7f4; --panel: #ffffff; --ink: #1b211d; --muted: #66706a; --line: #dfe3dc;
+    --accent: #0b7a53; --accent-soft: #e2f3ea; --open: #0b7a53; --closed: #7a4bb8; --warn: #b4541a;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101412; --panel: #181e1b; --ink: #e6ebe7; --muted: #94a099; --line: #2a332e;
+      --accent: #4fd19c; --accent-soft: #16332a; --open: #4fd19c; --closed: #b494ea; --warn: #f0a368;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+  a { color: inherit; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 20px 64px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  h1 span { color: var(--accent); font-family: var(--mono); font-weight: 600; }
+  #stamp { color: var(--muted); font-size: 13px; margin-left: auto; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile b { display: block; font: 600 26px/1.2 var(--mono); }
+  .tile small { color: var(--muted); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+  .scroll { max-height: 300px; overflow: auto; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--panel); }
+  td.num, th.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+  tr.pick { cursor: pointer; }
+  tr.pick:hover td, tr.pick.on td { background: var(--accent-soft); }
+  .user { font-family: var(--mono); font-size: 13px; }
+
+  #trend { width: 100%; height: 200px; display: block; }
+  #trendNote { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+  input, select, button {
+    font: inherit; color: var(--ink); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+  }
+  input[type=search] { flex: 1 1 220px; min-width: 160px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #count { color: var(--muted); margin-left: auto; font-size: 13px; }
+
+  .state { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--open); }
+  .state.closed { background: var(--closed); }
+  .title a { text-decoration: none; font-weight: 500; }
+  .title a:hover { text-decoration: underline; }
+  .ref { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .label { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 10px; margin: 2px 4px 0 0; border: 1px solid var(--line); white-space: nowrap; }
+  .label i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
+  .stale { color: var(--warn); }
+  .issues { overflow-x: auto; }
+  .issues td { font-size: 13px; }
+  #more { display: block; margin: 14px auto 0; }
+  .empty { color: var(--muted); padding: 24px 8px; text-align: center; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Issue tracker · <span id="org">…</span></h1>
+    <div id="stamp">Loading…</div>
+  </header>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="grid">
+    <div class="panel">
+      <h2>By username · click a row to filter</h2>
+      <div class="scroll">
+        <table id="users">
+          <thead><tr><th>User</th><th class="num">Opened, still open</th><th class="num">Assigned, open</th><th class="num">Opened, total</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Open issues per day</h2>
+      <svg id="trend" role="img" aria-label="Open issues per day"></svg>
+      <p id="trendNote"></p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Issues</h2>
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search title, repo, #number…" aria-label="Search">
+      <select id="state" aria-label="State">
+        <option value="open">Open</option><option value="closed">Closed</option><option value="all">Open and closed</option>
+      </select>
+      <select id="user" aria-label="Username"></select>
+      <select id="role" aria-label="Role">
+        <option value="any">opened or assigned</option><option value="author">opened by</option><option value="assignee">assigned to</option>
+      </select>
+      <select id="repo" aria-label="Repository"></select>
+      <select id="label" aria-label="Label"></select>
+      <select id="sort" aria-label="Sort">
+        <option value="updated">Recently updated</option><option value="created">Newest</option>
+        <option value="oldest">Oldest</option><option value="comments">Most comments</option>
+      </select>
+      <button id="reset" type="button">Reset</button>
+      <button id="csv" type="button">Download CSV</button>
+      <span id="count"></span>
+    </div>
+    <div class="issues">
+      <table id="list">
+        <thead><tr><th>Issue</th><th>Opened by</th><th>Assigned</th><th class="num">Age</th><th class="num">Updated</th><th class="num">Comments</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button id="more" type="button" hidden>Show more</button>
+  </section>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const DAY = 86400000, PAGE = 100, STALE_DAYS = 30;
+  let data, issues = [], shown = PAGE, filtered = [];
+  const f = { q: "", state: "open", user: "", role: "any", repo: "", label: "", sort: "updated" };
+
+  const days = (iso, now) => Math.floor((now - Date.parse(iso)) / DAY);
+  const ago = (iso, now) => {
+    const d = days(iso, now);
+    if (d < 1) return "today";
+    if (d < 60) return d + "d";
+    if (d < 730) return Math.round(d / 30.4) + "mo";
+    return Math.round(d / 365) + "y";
+  };
+
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    for (const k of Object.keys(f)) if (p.has(k)) f[k] = p.get(k);
+  }
+  function writeHash() {
+    const p = new URLSearchParams();
+    const defaults = { state: "open", role: "any", sort: "updated" };
+    for (const [k, v] of Object.entries(f)) if (v && v !== defaults[k]) p.set(k, v);
+    history.replaceState(null, "", p.toString() ? "#" + p : location.pathname + location.search);
+  }
+
+  function fillSelect(el, placeholder, values) {
+    el.innerHTML = `<option value="">${esc(placeholder)}</option>` +
+      values.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+  }
+
+  function renderTiles(now) {
+    const open = issues.filter((i) => i.state === "open");
+    const week = now - 7 * DAY;
+    const tiles = [
+      [open.length, "open issues"],
+      [issues.filter((i) => Date.parse(i.created) >= now - DAY).length, "opened in last 24h"],
+      [issues.filter((i) => i.closed && Date.parse(i.closed) >= now - DAY).length, "closed in last 24h"],
+      [issues.filter((i) => Date.parse(i.created) >= week).length, "opened in last 7 days"],
+      [issues.filter((i) => i.closed && Date.parse(i.closed) >= week).length, "closed in last 7 days"],
+      [open.filter((i) => !i.assignees.length).length, "open and unassigned"],
+      [open.filter((i) => days(i.updated, now) >= STALE_DAYS).length, `open, quiet for ${STALE_DAYS}+ days`],
+    ];
+    $("tiles").innerHTML = tiles.map(([n, t]) => `<div class="tile"><b>${n}</b><small>${esc(t)}</small></div>`).join("");
+  }
+
+  function renderUsers() {
+    const stats = new Map();
+    const row = (u) => stats.get(u) || stats.set(u, { authoredOpen: 0, assignedOpen: 0, authored: 0 }).get(u);
+    for (const i of issues) {
+      const a = row(i.author);
+      a.authored++;
+      if (i.state === "open") {
+        a.authoredOpen++;
+        for (const u of i.assignees) row(u).assignedOpen++;
+      }
+    }
+    const rows = [...stats].sort((a, b) =>
+      (b[1].authoredOpen + b[1].assignedOpen) - (a[1].authoredOpen + a[1].assignedOpen) || b[1].authored - a[1].authored);
+    $("users").tBodies[0].innerHTML = rows.map(([u, s]) =>
+      `<tr class="pick${u === f.user ? " on" : ""}" data-user="${esc(u)}" tabindex="0">
+        <td class="user">${esc(u)}</td><td class="num">${s.authoredOpen}</td>
+        <td class="num">${s.assignedOpen}</td><td class="num">${s.authored}</td></tr>`).join("");
+    return rows.map(([u]) => u).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }
+
+  function renderTrend(history) {
+    const svg = $("trend"), note = $("trendNote");
+    const pts = history.filter((h) => typeof h.open === "number");
+    if (pts.length < 2) {
+      svg.style.display = "none";
+      note.textContent = pts.length
+        ? `Tracking started ${pts[0].date} with ${pts[0].open} open issues. The trend line appears after the second daily run.`
+        : "No history yet. It is recorded once per day by the update workflow.";
+      return;
+    }
+    const W = 600, H = 200, L = 40, R = 12, T = 12, B = 24;
+    const vals = pts.map((p) => p.open);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.1; lo = Math.max(0, lo - pad); hi += pad;
+    const x = (i) => L + (i / (pts.length - 1)) * (W - L - R);
+    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const path = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.open).toFixed(1)}`).join("");
+    const ticks = [lo, (lo + hi) / 2, hi].map((v) =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>
+       <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${Math.round(v)}</text>`).join("");
+    const last = pts.length - 1;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = `${ticks}
+      <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="${x(last)}" cy="${y(pts[last].open)}" r="3.5" fill="var(--accent)"/>
+      <text x="${L}" y="${H - 6}" font-size="11" fill="var(--muted)">${esc(pts[0].date)}</text>
+      <text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="var(--muted)">${esc(pts[last].date)}</text>`;
+    const delta = pts[last].open - pts[last - 1].open;
+    note.textContent = `${pts[last].open} open on ${pts[last].date}, ${delta === 0 ? "unchanged" : (delta > 0 ? "up " : "down ") + Math.abs(delta)} from the previous run.`;
+  }
+
+  function apply() {
+    const q = f.q.trim().toLowerCase();
+    filtered = issues.filter((i) => {
+      if (f.state !== "all" && i.state !== f.state) return false;
+      if (f.repo && i.repo !== f.repo) return false;
+      if (f.label && !i.labels.some((l) => l.name === f.label)) return false;
+      if (f.user) {
+        const isAuthor = i.author === f.user, isAssignee = i.assignees.includes(f.user);
+        if (f.role === "author" ? !isAuthor : f.role === "assignee" ? !isAssignee : !(isAuthor || isAssignee)) return false;
+      }
+      if (q && !(`${i.title} ${i.repo} #${i.number} ${i.author}`.toLowerCase().includes(q))) return false;
+      return true;
+    });
+    const by = {
+      updated: (a, b) => b.updated.localeCompare(a.updated),
+      created: (a, b) => b.created.localeCompare(a.created),
+      oldest: (a, b) => a.created.localeCompare(b.created),
+      comments: (a, b) => b.comments - a.comments || b.updated.localeCompare(a.updated),
+    };
+    filtered.sort(by[f.sort] || by.updated);
+  }
+
+  function renderList() {
+    const now = Date.parse(data.generated);
+    const rows = filtered.slice(0, shown).map((i) => {
+      const stale = i.state === "open" && days(i.updated, now) >= STALE_DAYS;
+      const labels = i.labels.map((l) =>
+        `<span class="label"><i style="background:#${/^[0-9a-f]{6}$/i.test(l.color) ? l.color : "888888"}"></i>${esc(l.name)}</span>`).join("");
+      return `<tr>
+        <td class="title"><span class="state ${i.state}" title="${esc(i.state)}"></span><a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>
+          <div><span class="ref">${esc(i.repo)} #${i.number}</span> ${labels}</div></td>
+        <td class="user">${esc(i.author)}</td>
+        <td class="user">${i.assignees.map(esc).join("<br>") || "<span style='color:var(--muted)'>—</span>"}</td>
+        <td class="num">${ago(i.created, now)}</td>
+        <td class="num${stale ? " stale" : ""}" title="${esc(i.updated)}">${ago(i.updated, now)}</td>
+        <td class="num">${i.comments}</td></tr>`;
+    });
+    $("list").tBodies[0].innerHTML = rows.join("") || `<tr><td colspan="6" class="empty">No issues match these filters.</td></tr>`;
+    $("count").textContent = `${filtered.length} of ${issues.length} issues`;
+    $("more").hidden = filtered.length <= shown;
+    $("more").textContent = `Show more (${filtered.length - shown} left)`;
+  }
+
+  function sync() {
+    for (const k of Object.keys(f)) $(k).value = f[k];
+    // A value from the URL that matches no option falls back to "everything".
+    for (const k of ["user", "repo", "label"]) if ($(k).value !== f[k]) f[k] = "";
+    for (const tr of $("users").tBodies[0].rows) tr.classList.toggle("on", tr.dataset.user === f.user);
+  }
+  function update() { shown = PAGE; sync(); apply(); renderList(); writeHash(); }
+
+  function downloadCsv() {
+    const cell = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // keep spreadsheets from reading text as a formula
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const head = ["repo", "number", "title", "state", "author", "assignees", "labels", "created", "updated", "closed", "comments", "url"];
+    const lines = [head.join(",")].concat(filtered.map((i) => [
+      i.repo, i.number, i.title, i.state, i.author, i.assignees.join(" "), i.labels.map((l) => l.name).join("; "),
+      i.created, i.updated, i.closed || "", i.comments, i.url].map(cell).join(",")));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+    a.download = `${data.org}-issues-${data.generated.slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function load() {
+    const noCache = { cache: "no-store" };
+    const res = await fetch("data/issues.json", noCache);
+    if (!res.ok) throw new Error("data/issues.json: HTTP " + res.status);
+    data = await res.json();
+    issues = data.issues;
+    let history = [];
+    try { const h = await fetch("data/history.json", noCache); if (h.ok) history = await h.json(); } catch {}
+
+    const now = Date.parse(data.generated);
+    $("org").textContent = data.org;
+    document.title = `${data.org} issue tracker`;
+    $("stamp").textContent = "Data from " + new Date(now).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    $("foot").textContent = `${issues.length} issues across ${data.repos.length} public repositories, refreshed about every 5 minutes by GitHub Actions. Pull requests are not included.` +
+      (data.failed && data.failed.length ? ` Could not read: ${data.failed.join(", ")}.` : "");
+
+    renderTiles(now);
+    const users = renderUsers();
+    renderTrend(history);
+    fillSelect($("user"), "Any user", users);
+    fillSelect($("repo"), "All repositories", [...new Set(issues.map((i) => i.repo))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })));
+    fillSelect($("label"), "Any label", [...new Set(issues.flatMap((i) => i.labels.map((l) => l.name)))].sort());
+
+    readHash();
+    update();
+
+    for (const k of Object.keys(f)) $(k).addEventListener(k === "q" ? "input" : "change", () => { f[k] = $(k).value; update(); });
+    $("reset").onclick = () => { Object.assign(f, { q: "", state: "open", user: "", role: "any", repo: "", label: "", sort: "updated" }); update(); };
+    $("csv").onclick = downloadCsv;
+    $("more").onclick = () => { shown += PAGE; renderList(); };
+    const pick = (e) => {
+      const tr = e.target.closest("tr.pick");
+      if (!tr || (e.type === "keydown" && e.key !== "Enter")) return;
+      f.user = f.user === tr.dataset.user ? "" : tr.dataset.user;
+      update();
+    };
+    $("users").addEventListener("click", pick);
+    $("users").addEventListener("keydown", pick);
+    window.addEventListener("hashchange", () => { readHash(); update(); });
+
+    // Pick up fresh data without a manual reload; filters survive in the URL.
+    setInterval(async () => {
+      try {
+        const r = await fetch("data/issues.json", noCache);
+        if (r.ok && (await r.json()).generated !== data.generated) location.reload();
+      } catch {}
+    }, 5 * 60 * 1000);
+  }
+
+  load().catch((err) => {
+    $("stamp").textContent = "Could not load issue data.";
+    $("list").tBodies[0].innerHTML = `<tr><td colspan="6" class="empty">${esc(err.message)}. Run the "Update issue tracker" workflow once to create the data.</td></tr>`;
+  });
+})();
+</script>
+</body>
+</html>

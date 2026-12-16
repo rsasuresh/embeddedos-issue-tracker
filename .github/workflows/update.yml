@@ -1,0 +1,63 @@
+name: Update issue tracker
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"  # every 5 minutes (GitHub's minimum; runs can start late)
+  workflow_dispatch:        # "Run workflow" button for a manual refresh
+  push:
+    branches: [main, master]
+    paths-ignore: ["data/**"]
+
+permissions:
+  contents: write   # commit the refreshed data
+  pages: write      # publish the site
+  id-token: write
+
+concurrency:
+  group: issue-tracker
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch issues from every public repo
+        env:
+          ORG: embeddedos-org
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/fetch_issues.py
+
+      - name: Commit refreshed data (once a day)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The site is published on every run, but the data is committed only
+          # on the first run of each UTC day, to keep one history row per day
+          # without adding 288 commits a day.
+          today=$(date -u +%F)
+          if git show HEAD:data/history.json 2>/dev/null | grep -q "\"$today\""; then
+            echo "Already committed for $today"
+          else
+            git add data
+            git diff --cached --quiet || git commit -m "Update issue data $today"
+            git push
+          fi
+
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp index.html _site/
+          cp -r data _site/
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
