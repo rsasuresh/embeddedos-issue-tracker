@@ -34,3 +34,5 @@ Repository: `rsasuresh/embeddedos-issue-tracker`. Site:
 - Pull requests are not included.
 - To run locally: `python3 scripts/fetch_issues.py && python3 -m http.server`
   (set `GITHUB_TOKEN` to avoid the anonymous rate limit).
+
+Issue data comes from the public GitHub API of the `embeddedos-org` organization.
